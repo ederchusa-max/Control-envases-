@@ -3,20 +3,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Control de Gases - Limpieza Reforzada</title>
+    <title>Inventario Gases - Excel</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
     <style>
-        :root { --primary: #007bff; --success: #28a745; --whatsapp: #25D366; --danger: #dc3545; --dark: #343a40; }
+        :root { --primary: #007bff; --success: #28a745; --whatsapp: #25D366; --excel: #1D6F42; --danger: #dc3545; --dark: #343a40; }
         body { font-family: 'Segoe UI', sans-serif; margin: 0; background-color: #e9ecef; padding: 10px; }
         .container { max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
-        label { display: block; margin-top: 10px; font-weight: bold; font-size: 14px; }
+        label { display: block; margin-top: 10px; font-weight: bold; font-size: 14px; color: #555; }
         input, select, button { width: 100%; padding: 12px; margin-top: 5px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
-        .btn-scan { background: var(--primary); color: white; border: none; }
+        .btn-scan { background: var(--primary); color: white; border: none; font-weight: bold; }
+        .btn-flash { background: #ffc107; color: #212529; border: none; margin-top: 5px; font-weight: bold; display: none; }
         .btn-save { background: var(--success); color: white; border: none; font-weight: bold; margin-top: 15px; }
-        .btn-clear { background: var(--danger); color: white; border: none; font-weight: bold; margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+        .btn-excel { background: var(--excel); color: white; border: none; font-weight: bold; margin-top: 10px; }
+        .btn-clear { background: var(--danger); color: white; border: none; font-weight: bold; margin-top: 10px; }
         .btn-admin { background: #6c757d; color: white; border: none; font-size: 12px; margin-top: 5px; }
-        .btn-whatsapp { background: var(--whatsapp); color: white; border: none; font-weight: bold; width: auto; padding: 6px 12px; font-size: 13px; cursor: pointer; border-radius: 20px; }
-        #scanner-container { width: 100%; height: 180px; border: 2px solid var(--primary); border-radius: 10px; overflow: hidden; display: none; margin-top: 10px; background: #000; }
+        .btn-whatsapp { background: var(--whatsapp); color: white; border: none; font-weight: bold; width: auto; padding: 6px 12px; font-size: 13px; border-radius: 20px; }
+        #scanner-container { width: 100%; height: 200px; border: 2px solid var(--primary); border-radius: 10px; overflow: hidden; display: none; margin-top: 10px; background: #000; }
         #scanner-container video { width: 100%; height: 100%; object-fit: cover; }
         .tabla-seccion { margin-top: 25px; background: white; border-radius: 10px; overflow: hidden; border: 1px solid #dee2e6; }
         .tabla-header { background: var(--dark); color: white; display: flex; justify-content: space-between; align-items: center; padding: 8px 15px; }
@@ -29,7 +31,7 @@
 <body>
 
 <div class="container">
-    <h2 style="text-align: center;">🏭 Gestión de Inventario</h2>
+    <h2 style="text-align: center; color: var(--dark);">🏭 Gestión de Inventario</h2>
     
     <label>Tipo de Gas</label>
     <select id="tipoGas" onchange="cargarCodigoAutomatico()"></select>
@@ -38,22 +40,25 @@
     <label>Código Interno</label>
     <input type="text" id="codigoGas" readonly style="background: #f1f3f5;">
 
-    <label>Número de Serie</label>
-    <input type="text" id="numSerie" placeholder="Esperando escaneo..." readonly style="background: #fffbe6;">
+    <label>Número de Serie (S/N)</label>
+    <input type="text" id="numSerie" placeholder="Escribe o usa el escáner">
     
     <div id="scanner-container"></div>
-    <button type="button" class="btn-scan" onclick="toggleCamara()" id="btnCam">📸 Escanear Código</button>
+    <button type="button" class="btn-scan" onclick="toggleCamara()" id="btnCam">📸 Abrir Escáner</button>
+    <button type="button" class="btn-flash" id="btnFlash" onclick="toggleFlash()">🔦 Prender Flash</button>
     
     <button type="button" class="btn-save" onclick="guardarRegistro()">💾 GUARDAR REGISTRO</button>
-
-    <button type="button" class="btn-clear" onclick="limpiarRegistrosDefinitivo()">🗑️ BORRAR TODO EL HISTORIAL</button>
+    
+    <button type="button" class="btn-excel" onclick="exportarExcel()">📊 DESCARGAR EXCEL</button>
+    
+    <button type="button" class="btn-clear" onclick="limpiarRegistrosDefinitivo()">🗑️ BORRAR HISTORIAL</button>
 
     <div id="contenedorTablas" style="margin-top: 20px;"></div>
 </div>
 
 <div id="modalAdmin">
     <div class="modal-content">
-        <h3>Catálogo</h3>
+        <h3>Catálogo de Gases</h3>
         <input type="text" id="nuevoGasNombre" placeholder="Nombre">
         <input type="text" id="nuevoGasCodigo" placeholder="Código" style="margin-top:10px;">
         <button onclick="agregarNuevoGas()" style="background:var(--success); color:white; border:none; margin-top:10px;">Añadir</button>
@@ -65,6 +70,7 @@
 
 <script>
     let catálogoGases = JSON.parse(localStorage.getItem('cat_gases_v4') || '[{"nombre":"Oxígeno","codigo":"OX-100"}]');
+    let track = null;
 
     function actualizarInterfaz() {
         const select = document.getElementById('tipoGas');
@@ -73,7 +79,7 @@
         listaAdmin.innerHTML = catálogoGases.map((g, i) => `
             <div style="display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid #eee;">
                 <span>${g.nombre} (<strong>${g.codigo}</strong>)</span>
-                <button onclick="eliminarGas(${i})" style="width:auto; padding:2px 5px; background:red; color:white; border:none;">X</button>
+                <button onclick="eliminarGas(${i})" style="width:auto; padding:2px 5px; background:red; color:white; border:none; border-radius:4px;">X</button>
             </div>
         `).join('');
         cargarCodigoAutomatico();
@@ -86,21 +92,40 @@
         document.getElementById('codigoGas').value = info ? info.codigo : '';
     }
 
-    // --- NUEVA FUNCIÓN DE LIMPIEZA DEFINITIVA ---
     function limpiarRegistrosDefinitivo() {
-        if(confirm("¿Confirmas que quieres eliminar todos los registros de las tablas?\n\n(Los tipos de gas configurados NO se borrarán)")) {
-            // 1. Limpiar localStorage
+        if(confirm("¿Seguro que quieres borrar el historial?")) {
             localStorage.removeItem('db_final_gases');
-            // 2. Limpiar visualmente el contenedor
-            document.getElementById('contenedorTablas').innerHTML = "";
-            // 3. Forzar recarga de página ignorando caché
-            window.location.reload(true);
+            mostrarTablas();
+            alert("Historial borrado.");
         }
     }
 
+    // FUNCIÓN PARA EXPORTAR A EXCEL (CSV)
+    function exportarExcel() {
+        const regs = JSON.parse(localStorage.getItem('db_final_gases') || '[]');
+        if(regs.length === 0) return alert("No hay datos para exportar");
+
+        // Ordenar por nombre de gas
+        regs.sort((a, b) => a.gas.localeCompare(b.gas));
+
+        let csvContent = "data:text/csv;charset=utf-8,TIPO DE GAS,CODIGO INTERNO,NUMERO DE SERIE,FECHA\n";
+        
+        regs.forEach(r => {
+            csvContent += `${r.gas},${r.codigo},${r.serie},${r.fecha}\n`;
+        });
+
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "Inventario_Gases.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
     function agregarNuevoGas() {
-        const n = document.getElementById('nuevoGasNombre').value;
-        const c = document.getElementById('nuevoGasCodigo').value;
+        const n = document.getElementById('nuevoGasNombre').value.trim();
+        const c = document.getElementById('nuevoGasCodigo').value.trim();
         if(n && c) {
             catálogoGases.push({nombre: n, codigo: c});
             localStorage.setItem('cat_gases_v4', JSON.stringify(catálogoGases));
@@ -119,19 +144,38 @@
     let camaraEncendida = false;
     function toggleCamara() {
         const container = document.getElementById('scanner-container');
+        const btnFlash = document.getElementById('btnFlash');
         if (camaraEncendida) {
             Quagga.stop();
             container.style.display = 'none';
-            document.getElementById('btnCam').innerText = "📸 Escanear Código";
+            btnFlash.style.display = 'none';
+            document.getElementById('btnCam').innerText = "📸 Abrir Escáner";
         } else {
             container.style.display = 'block';
+            btnFlash.style.display = 'block';
             document.getElementById('btnCam').innerText = "❌ Detener";
             Quagga.init({
                 inputStream: { type: "LiveStream", target: container, constraints: { facingMode: "environment" } },
                 decoder: { readers: ["code_128_reader", "ean_reader", "code_39_reader"] }
-            }, (err) => { if(!err) Quagga.start(); });
+            }, (err) => { 
+                if(!err) {
+                    Quagga.start();
+                    setTimeout(() => {
+                        const video = document.querySelector('video');
+                        if (video && video.srcObject) track = video.srcObject.getVideoTracks()[0];
+                    }, 1000);
+                }
+            });
         }
         camaraEncendida = !camaraEncendida;
+    }
+
+    function toggleFlash() {
+        if (track && track.getCapabilities().torch) {
+            const isFlashOn = track.getSettings().torch;
+            track.applyConstraints({ advanced: [{ torch: !isFlashOn }] });
+            document.getElementById('btnFlash').innerText = !isFlashOn ? "🔦 Apagar Flash" : "🔦 Prender Flash";
+        }
     }
 
     Quagga.onDetected((data) => {
@@ -143,8 +187,8 @@
     function guardarRegistro() {
         const gas = document.getElementById('tipoGas').value;
         const codigo = document.getElementById('codigoGas').value;
-        const serie = document.getElementById('numSerie').value;
-        if(!serie) return alert("Escanea primero");
+        const serie = document.getElementById('numSerie').value.trim();
+        if(!serie) return alert("Ingresa un número de serie");
 
         const regs = JSON.parse(localStorage.getItem('db_final_gases') || '[]');
         regs.push({ gas, codigo, serie, fecha: new Date().toLocaleString() });
@@ -157,26 +201,24 @@
         const contenedor = document.getElementById('contenedorTablas');
         const regs = JSON.parse(localStorage.getItem('db_final_gases') || '[]');
         if(regs.length === 0) { 
-            contenedor.innerHTML = "<p style='text-align:center; color:gray; padding:20px;'>No hay registros activos.</p>"; 
+            contenedor.innerHTML = "<p style='text-align:center; color:gray; padding:20px;'>Sin registros.</p>"; 
             return; 
         }
-
         const grupos = regs.reduce((acc, reg) => {
             if (!acc[reg.gas]) acc[reg.gas] = [];
             acc[reg.gas].push(reg);
             return acc;
         }, {});
-
         let htmlFinal = "";
         for (const nombreGas in grupos) {
             htmlFinal += `
                 <div class="tabla-seccion">
                     <div class="tabla-header">
-                        <h4 style="margin:0; font-size:14px;">${nombreGas.toUpperCase()}</h4>
+                        <h4 style="margin:0;">${nombreGas.toUpperCase()}</h4>
                         <button class="btn-whatsapp" onclick="enviarWhatsApp('${nombreGas}')">📲 Enviar</button>
                     </div>
                     <table>
-                        <thead><tr><th>Serie</th><th>Código</th><th>Fecha</th></tr></thead>
+                        <thead><tr><th>S/N</th><th>Cód.</th><th>Fecha</th></tr></thead>
                         <tbody>
                             ${grupos[nombreGas].reverse().map(r => `
                                 <tr><td>${r.serie}</td><td>${r.codigo}</td><td><small>${r.fecha}</small></td></tr>
@@ -200,6 +242,5 @@
     function cerrarModal() { document.getElementById('modalAdmin').style.display = 'none'; }
     actualizarInterfaz();
 </script>
-
 </body>
 </html>
